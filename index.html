@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CST Internet — Gestão de Escala de Trabalho</title>
+  <link rel="icon" type="image/png" href="assets/logo-cst.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+
+  <!-- ==================== TOP HEADER (CST INTERNET) ==================== -->
+  <header class="top-header">
+    <div class="header-inner">
+      <div class="brand-group">
+        <div class="brand-logo-box" title="CST Internet">
+          <img src="assets/logo-cst.png" alt="Logo CST Internet" />
+        </div>
+        <div class="brand-titles">
+          <div class="brand-wordmark">
+            <span class="brand-cst">CST</span>
+            <span class="brand-internet">INTERNET</span>
+          </div>
+          <span class="brand-subtitle">Gestão Inteligente de Escalas &bull; Controle CLT 11h &amp; Folgas Semanais - HelpDesk</span>
+        </div>
+      </div>
+
+      <!-- Month / Year Selector -->
+      <div class="month-nav-bar">
+        <button type="button" class="month-nav-btn" id="btnPrevMonth" title="Mês anterior" aria-label="Mês anterior">
+          <svg class="lucide-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+        </button>
+        <select id="selectMonth" class="month-select" aria-label="Selecionar mês">
+          <option value="0">Janeiro</option>
+          <option value="1">Fevereiro</option>
+          <option value="2">Março</option>
+          <option value="3">Abril</option>
+          <option value="4">Maio</option>
+          <option value="5">Junho</option>
+          <option value="6">Julho</option>
+          <option value="7">Agosto</option>
+          <option value="8">Setembro</option>
+          <option value="9">Outubro</option>
+          <option value="10">Novembro</option>
+          <option value="11">Dezembro</option>
+        </select>
+        <select id="selectYear" class="year-select" aria-label="Selecionar ano"></select>
+        <button type="button" class="month-nav-btn" id="btnNextMonth" title="Próximo mês" aria-label="Próximo mês">
+          <svg class="lucide-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+        </button>
+      </div>
+
+      <!-- Actions -->
+      <div class="header-actions">
+        <button type="button" class="btn btn-primary" id="btnAddEmployee">
+          <svg class="lucide-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/></svg>
+          Novo Colaborador
+        </button>
+        <button type="button" class="btn btn-orange-outline" id="btnOpenShiftManager" title="Alterar entrada, intervalo ou saída de H1, H2, H3, H4...">
+          <svg class="lucide-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          Alterar Horários (H1–H4)
+        </button>
+        <button type="button" class="btn btn-dark" id="btnToggleFocusMode" title="Minimizar ou exibir as abas de Horários e Regras para deixar somente a escala na tela">
+          <span id="focusModeBtnIcon" style="display:inline-flex;">
+            <svg class="lucide-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" x2="21" y1="10" y2="3"/><line x1="3" x2="10" y1="21" y2="14"/></svg>
+          </span>
+          <span id="focusModeBtnText">Minimizar Abas</span>
+        </button>
+        <button type="button" class="btn btn-dark" id="btnValidateNow" title="Verificar regras de 11h, 2 folgas semanais e cobertura H4">
+          <svg class="lucide-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+          Validar
+        </button>
+        <button type="button" class="btn btn-dark" id="btnExportExcel" title="Baixar planilha Excel colorida (.xls)">
+          <svg class="lucide-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+          Excel
+        </button>
+        <button type="button" class="btn btn-dark" id="btnPrint" title="Imprimir ou Salvar em PDF Paisagem">
+          <svg class="lucide-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/></svg>
+          PDF
+        </button>
+        <button type="button" class="btn btn-dark" id="btnClearMonth" title="Limpar turnos do mês atual">
+          <svg class="lucide-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+          Limpar Mês
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN WORKSPACE ==================== -->
+  <main class="main-container">
+
+    <!-- 1. LIVE VALIDATION BANNER & WARNINGS LIST -->
+    <section class="validation-strip" aria-live="polite">
+      <div class="validation-summary-bar" id="validationSummaryBar">
+        <div class="validation-left" id="validationSummaryContent">
+          <!-- Populated dynamically -->
+        </div>
+        <div style="display:flex; gap:8px; align-items:center;" class="no-print">
+          <button type="button" class="btn btn-outline btn-sm" id="btnToggleWarnings">
+            Ver Detalhes dos Avisos
+          </button>
+        </div>
+      </div>
+
+      <div class="warnings-drawer" id="warningsDrawer">
+        <div class="warnings-grid" id="warningsGrid">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. QUICK BRUSH & TOOLS BAR -->
+    <section class="toolbar-card no-print">
+      <div class="brush-section" id="brushToolbar">
+        <span class="toolbar-label">Modo de Edição:</span>
+        <!-- Populated dynamically -->
+      </div>
+
+      <div class="toolbar-options">
+        <label class="toggle-label" title="Exibe dias do final do mês anterior / início do próximo mês para fechar todas as semanas de Segunda a Domingo e validar as 2 folgas semanais com precisão">
+          <input type="checkbox" id="chkFullWeeks" checked />
+          Fechar semanas completas (Seg–Dom)
+        </label>
+        <label class="toggle-label" title="Exibe no rodapé da planilha quantos agentes estão em H1, H2, H3, H4 e Folga em cada dia">
+          <input type="checkbox" id="chkShowCoverage" checked />
+          Mostrar cobertura diária
+        </label>
+        <span style="font-size:0.75rem; color:var(--text-secondary); display:inline-flex; align-items:center; gap:5px;">
+          <svg class="lucide-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#F2541B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+          Clique no nº do dia para <strong>Feriado / Home Office</strong>, ou teclas <code>1-4</code>, <code>R</code>, <code>D</code>, <code>F</code>, <code>H</code> (Home Office).
+        </span>
+      </div>
+    </section>
+
+    <!-- 3. SCHEDULE MATRIX TABLE -->
+    <section class="schedule-card">
+      <div class="schedule-scroll-wrapper" id="scheduleScrollWrapper">
+        <table class="schedule-table" id="scheduleTable">
+          <thead id="scheduleThead"></thead>
+          <tbody id="scheduleTbody"></tbody>
+          <tfoot id="scheduleTfoot"></tfoot>
+        </table>
+      </div>
+    </section>
+
+    <!-- 4. COLLAPSIBLE BAR -->
+    <div class="bottom-panels-bar no-print" id="collapsedBottomBar" style="display:none;">
+      <div style="font-size:0.83rem; color:var(--text-secondary); display:flex; align-items:center; gap:8px;">
+        <span style="color:var(--cst-orange); font-weight:800;">Modo Foco na Escala Ativo:</span>
+        As abas <strong>Configuração de Horários</strong> e <strong>Regras &amp; Legenda CST</strong> estão minimizadas.
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-orange-outline btn-sm" id="btnQuickEditShiftsFromBar">
+          Alterar Horários (H1–H4)
+        </button>
+        <button type="button" class="btn btn-outline btn-sm" id="btnRestoreBottomPanels">
+          Expandir Abas Inferiores
+        </button>
+      </div>
+    </div>
+
+    <!-- 5. BOTTOM CONFIGURATION: SHIFT HOURS (H1-H4) & COMPATIBILITY -->
+    <section class="bottom-grid" id="bottomGridSection">
+
+      <!-- Left: Editable Shift Hours Card -->
+      <div class="panel-card" id="panelShiftsCard">
+        <div class="panel-header">
+          <div class="panel-title" id="titleToggleShifts">
+            <svg class="lucide-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F2541B" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            Configurações de Horários
+          </div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;" class="no-print">
+            <button type="button" class="btn btn-dark btn-sm" id="btnPreset712" title="Carregar horários de 7h12min da tabela CST">
+              Padrão 7h12min
+            </button>
+            <button type="button" class="btn btn-dark btn-sm" id="btnPreset800" title="Carregar horários de 8h00min da tabela CST">
+              Padrão 8h00min
+            </button>
+            <button type="button" class="btn btn-primary btn-sm" id="btnAddShift">
+              <svg class="lucide-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+              Novo Turno
+            </button>
+            <button type="button" class="panel-minimize-btn" id="btnMinShiftsPanel" title="Minimizar ou expandir esta aba"></button>
+          </div>
+        </div>
+        <div class="panel-body">
+          <p style="font-size:0.81rem; color:var(--text-secondary); margin-bottom:12px;">
+            Clique em qualquer horário abaixo (ex: mudar início do <strong>H1</strong> de <code>08:00</code> para <code>07:00</code>) ou clique em <strong>Editar</strong>. Toda a escala e a regra das <strong>11h de descanso</strong> atualizam na hora.
+          </p>
+          <div style="overflow-x:auto;">
+            <table class="shifts-config-table" id="shiftsConfigTable">
+              <thead>
+                <tr>
+                  <th>Turno</th>
+                  <th>Entrada</th>
+                  <th>Saída Intervalo</th>
+                  <th>Retorno</th>
+                  <th>Saída Final</th>
+                  <th>Total Jornada</th>
+                  <th class="no-print">Ações</th>
+                </tr>
+              </thead>
+              <tbody id="shiftsConfigTbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Live 11h Rest Compatibility Matrix & Folga Legend -->
+      <div class="panel-card" id="panelRulesCard">
+        <div class="panel-header">
+          <div class="panel-title" id="titleToggleRules">
+            <svg class="lucide-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F2541B" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>
+            Regras Automáticas &amp; Legenda CST
+          </div>
+          <div class="no-print">
+            <button type="button" class="panel-minimize-btn" id="btnMinRulesPanel" title="Minimizar ou expandir esta aba"></button>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div style="margin-bottom:14px;">
+            <div style="font-size:0.82rem; font-weight:800; margin-bottom:6px; color:var(--text-primary);">
+              Siglas e Ícones da Escala:
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; font-size:0.78rem; align-items:center;">
+              <span class="shift-code-pill cell-R">R — Repouso Semanal</span>
+              <span class="shift-code-pill cell-DO">DO — Day Off (Aniversário)</span>
+              <span class="shift-code-pill cell-RF">RF — Repouso Feriado</span>
+              <span class="shift-code-pill cell-FE">FE — Férias</span>
+              <span class="shift-code-pill cell-FBH">FBH — Folga Banco de Horas</span>
+              <span class="shift-code-pill" style="background:rgba(56,189,248,0.16); color:#38BDF8; display:inline-flex; align-items:center; gap:5px;">
+                <svg class="lucide-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+                Home Office
+              </span>
+            </div>
+          </div>
+
+          <div>
+            <div style="font-size:0.82rem; font-weight:800; margin-bottom:4px; color:var(--text-primary);">
+              Matriz de Descanso Entre Jornadas (Hoje &rarr; Dia Seguinte):
+            </div>
+            <p style="font-size:0.76rem; color:var(--text-secondary); margin-bottom:8px;">
+              Calculada em tempo real conforme os horários configurados (mínimo exigido: <strong>11h00</strong>):
+            </p>
+            <div style="overflow-x:auto;">
+              <table class="compat-matrix" id="compatMatrixTable"></table>
+            </div>
+          </div>
+
+          <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border-light); display:flex; gap:8px; flex-wrap:wrap;" class="no-print">
+            <button type="button" class="btn btn-outline btn-sm" id="btnExportJson">Salvar Backup (.json)</button>
+            <label class="btn btn-outline btn-sm" style="cursor:pointer;">
+              Importar Backup (.json)
+              <input type="file" id="inputImportJson" accept=".json" style="display:none;" />
+            </label>
+            <button type="button" class="btn btn-outline btn-sm" id="btnResetFactory">Restaurar Exemplo CST</button>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+  </main>
+
+  <!-- ==================== FLOATING SMART CELL POPOVER ==================== -->
+  <div class="cell-popover hidden" id="cellPopover" role="dialog" aria-label="Selecionar horário, folga ou home office">
+    <div class="popover-header">
+      <div>
+        <div class="popover-emp-name" id="popoverEmpName">Colaborador</div>
+        <div class="popover-date-label" id="popoverDateLabel">01/12 (Terça)</div>
+      </div>
+      <button type="button" class="icon-mini-btn" id="btnClosePopover" style="color:#FFF;" aria-label="Fechar">
+        <svg class="lucide-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+    </div>
+    <div id="popoverBody"></div>
+  </div>
+
+  <!-- ==================== FLOATING DAY HEADER POPOVER (FERIADO & HOME OFFICE DO DIA) ==================== -->
+  <div class="cell-popover hidden" id="dayHeaderPopover" role="dialog" aria-label="Configurações do Dia" style="width:270px;">
+    <div class="popover-header">
+      <div>
+        <div class="popover-emp-name" id="dayPopTitle">Dia 08/12</div>
+        <div class="popover-date-label" id="dayPopSub">Terça-feira</div>
+      </div>
+      <button type="button" class="icon-mini-btn" id="btnCloseDayPopover" style="color:#FFF;" aria-label="Fechar">
+        <svg class="lucide-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+    </div>
+    <div id="dayPopoverBody" style="display:flex; flex-direction:column; gap:8px;"></div>
+  </div>
+
+  <!-- ==================== MODAL: RULE VIOLATION ALERT (11H / 2 FOLGAS) ==================== -->
+  <div class="modal-backdrop hidden" id="violationModal">
+    <div class="modal-box modal-danger">
+      <div class="modal-header">
+        <div class="modal-title" style="color:#FCA5A5;" id="violationModalTitle"></div>
+        <button type="button" class="icon-mini-btn" id="btnCloseViolationModal" aria-label="Fechar">
+          <svg class="lucide-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <div class="modal-body" id="violationModalBody"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline btn-sm" id="btnForceViolation" title="Inserir mantendo destaque vermelho de conflito na planilha">
+          Inserir mesmo assim (manter alerta)
+        </button>
+        <button type="button" class="btn btn-primary" id="btnCancelViolation">
+          Entendi, não alterar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: CONFIRMAÇÃO DE APENAS 1 PESSOA NO H4 ATÉ ÀS 22:00 ==================== -->
+  <div class="modal-backdrop hidden" id="loneH4Modal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <div class="modal-title" style="color:#FCD34D;" id="loneH4ModalTitle"></div>
+        <button type="button" class="icon-mini-btn" id="btnCloseLoneH4Modal" aria-label="Fechar">
+          <svg class="lucide-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <div class="modal-body" id="loneH4ModalBody"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" id="btnCancelLoneH4">
+          Não, cancelar alteração
+        </button>
+        <button type="button" class="btn btn-primary" id="btnConfirmLoneH4">
+          Sim, tenho certeza (Manter 1 pessoa até 22h)
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: ADD / EDIT EMPLOYEE ==================== -->
+  <div class="modal-backdrop hidden" id="employeeModal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <div class="modal-title" id="employeeModalTitle">Adicionar Colaborador</div>
+        <button type="button" class="icon-mini-btn" id="btnCloseEmployeeModal" aria-label="Fechar">
+          <svg class="lucide-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <form id="employeeForm">
+        <div class="modal-body">
+          <input type="hidden" id="empInputId" />
+          <div class="form-group">
+            <label for="empInputName">Nome Completo do Colaborador</label>
+            <input type="text" id="empInputName" class="form-input" placeholder="Ex: Carlos Eduardo" required />
+          </div>
+          <div class="form-group">
+            <label for="empInputRole">Cargo / Setor</label>
+            <select id="empInputRole" class="form-input" required>
+              <option value="Suporte Técnico">Suporte Técnico</option>
+              <option value="Suporte Técnico PJ">Suporte Técnico PJ</option>
+              <option value="Folguista">Folguista</option>
+              <option value="Estágio suporte">Estágio suporte</option>
+              <option value="Estágio SAC">Estágio SAC</option>
+              <option value="CS">CS</option>
+              <option value="Retenção">Retenção</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="empInputGroup">Grupo da Escala</label>
+            <select id="empInputGroup" class="form-input">
+              <option value="">Sem Grupo</option>
+              <option value="1">Grupo 1 (Amarelo)</option>
+              <option value="2">Grupo 2 (Roxo)</option>
+            </select>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" id="btnCancelEmployee">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Salvar Colaborador</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: EDIT OR CREATE SHIFT (H1, H2, H3, H4...) ==================== -->
+  <div class="modal-backdrop hidden" id="shiftModal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <div class="modal-title" id="shiftModalTitle">Alterar / Criar Horário de Turno</div>
+        <button type="button" class="icon-mini-btn" id="btnCloseShiftModal" aria-label="Fechar">
+          <svg class="lucide-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <form id="shiftForm">
+        <div class="modal-body">
+          <input type="hidden" id="shiftEditIndex" value="-1" />
+
+          <div class="form-group" id="shiftQuickSelectGroup">
+            <label for="shiftSelectExisting">Escolha qual turno deseja editar (ou criar um novo):</label>
+            <select id="shiftSelectExisting" class="form-input"></select>
+          </div>
+
+          <div class="form-group">
+            <label for="shiftInputCode">Sigla do Turno (ex: H1, H2, H3, H4, H5)</label>
+            <input type="text" id="shiftInputCode" class="form-input" placeholder="Ex: H1" maxlength="5" required />
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+            <div class="form-group">
+              <label for="shiftInputStart">Horário de Entrada (Início)</label>
+              <input type="time" id="shiftInputStart" class="form-input" value="08:00" required />
+            </div>
+            <div class="form-group">
+              <label for="shiftInputEnd">Horário de Saída Final</label>
+              <input type="time" id="shiftInputEnd" class="form-input" value="16:12" required />
+            </div>
+            <div class="form-group">
+              <label for="shiftInputBreakStart">Saída para Intervalo / Almoço</label>
+              <input type="time" id="shiftInputBreakStart" class="form-input" value="13:00" />
+            </div>
+            <div class="form-group">
+              <label for="shiftInputBreakEnd">Retorno do Intervalo</label>
+              <input type="time" id="shiftInputBreakEnd" class="form-input" value="14:00" />
+            </div>
+          </div>
+          <div id="shiftModalPreview" style="padding:10px 12px; border-radius:8px; background:#0D1017; border:1px solid var(--border-light); font-size:0.83rem; color:var(--text-secondary);">
+            Carga horária calculada: <strong style="color:#FFF;" id="shiftPreviewDuration">7h12min</strong>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" id="btnCancelShift">Cancelar</button>
+          <button type="submit" class="btn btn-primary" id="btnSaveShiftSubmit">Salvar Horário</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script src="js/icons.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
