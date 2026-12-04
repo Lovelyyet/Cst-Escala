@@ -1662,3 +1662,123 @@ thead .col-role {
 
 .col-summary { min-width: 108px !important; width: 108px !important; padding: 4px 4px !important; }
 .emp-status-badge { font-size: 0.64rem !important; padding: 2px 6px !important; white-space: normal !important; line-height: 1.15 !important; text-align: center !important; }
+
+body:has(.modal-backdrop:not(.hidden)) { overflow: hidden !important; }
+
+.print-only-legend { display: none; }
+
+@media print {
+  .top-header, .validation-strip, .bottom-grid, .col-summary, .coverage-section-row, .coverage-row { display: none !important; }
+  .schedule-card { border: none !important; box-shadow: none !important; }
+  .schedule-table th, .schedule-table td, .shift-cell, .col-emp, .col-role, .emp-name-text {
+    color: #111111 !important;
+    border: 1px solid #888888 !important;
+  }
+  .header-row-month th, .header-row-dow th { background: #F5CBA7 !important; color: #111111 !important; }
+  .day-num-th.is-weekend, .day-dow-th.is-weekend, .day-num-th.is-holiday, .day-dow-th.is-holiday { background: #CFE2F3 !important; color: #111111 !important; }
+  .emp-row.group-1 .col-emp, .emp-row.group-1 .col-role, .emp-row.group-1 .shift-cell.is-work-shift { background: #FEF3C7 !important; color: #111111 !important; }
+  .emp-row.group-2 .col-emp, .emp-row.group-2 .col-role, .emp-row.group-2 .shift-cell.is-work-shift { background: #EDE9FE !important; color: #111111 !important; }
+  .cell-R, .cell-RF, .cell-DO { background: #BBF7D0 !important; color: #111111 !important; }
+  .cell-FBH { background: #FDE68A !important; color: #111111 !important; }
+  .cell-FE { background: #BAE6FD !important; color: #111111 !important; }
+  .pj-separator-row td { background: #FFFFFF !important; border-left: none !important; border-right: none !important; height: 10px !important; padding: 2px 4px !important; font-size: 0.62rem !important; color: #333333 !important; }
+  .print-only-legend { display: flex !important; gap: 16px; margin-top: 10px; align-items: flex-start; page-break-inside: avoid; }
+  .print-legend-table { border-collapse: collapse; font-size: 0.65rem; color: #111111; }
+  .print-legend-table th, .print-legend-table td { border: 1px solid #888888; padding: 2px 6px; text-align: center; }
+  .print-legend-table th { background: #F5CBA7 !important; font-weight: 800; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+
+.print-only-header { display: none; }
+
+@media print {
+  @page { size: A4 landscape; margin: 4mm; }
+  .print-only-header {
+    display: block !important;
+    background: #F5CBA7 !important;
+    color: #111111 !important;
+    border: 1px solid #888888 !important;
+    text-align: center;
+    font-size: 0.85rem;
+    font-weight: 900;
+    padding: 4px 8px;
+    margin-bottom: 4px;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .shift-cell.is-work-shift, .cell-H-custom { color: #111111 !important; }
+  .schedule-table th, .schedule-table td, .shift-cell {
+    height: 16px !important;
+    font-size: 0.55rem !important;
+    padding: 0 2px !important;
+  }
+  .pj-separator-row td { height: 11px !important; padding: 1px 4px !important; font-size: 0.54rem !important; }
+  .print-only-legend { margin-top: 5px !important; gap: 12px !important; }
+  .print-legend-table { font-size: 0.54rem !important; }
+  .print-legend-table th, .print-legend-table td { padding: 1px 5px !important; }
+}
+
+@media print {
+  .schedule-table { width: auto !important; }
+  .emp-name-text { border: none !important; font-size: 0.60rem !important; font-weight: 700 !important; }
+  .pj-separator-row td { border: none !important; font-size: 0.68rem !important; font-weight: 800 !important; }
+}
+
+@media print { .schedule-card { border-radius: 0 !important; overflow: visible !important; } .pj-separator-row td { font-size: 0.58rem !important; } }
+
+.drop-target-highlight td { box-shadow: inset 0 2px 0 0 #F2541B, inset 0 -2px 0 0 #F2541B !important; background: rgba(242, 84, 27, 0.16) !important; }
+
+.login-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: radial-gradient(circle at top right, rgba(242, 84, 27, 0.22), #080A0E 55%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.login-overlay.hidden { display: none !important; }
+.login-card {
+  width: 100%;
+  max-width: 390px;
+  background: #131720;
+  border: 1px solid #283042;
+  border-top: 4px solid #F2541B;
+  border-radius: 14px;
+  padding: 26px 24px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75);
+}
+.login-brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 20px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #232A3A;
+}
+.login-error {
+  background: rgba(239, 68, 68, 0.16);
+  border: 1px solid rgba(239, 68, 68, 0.45);
+  color: #FCA5A5;
+  font-size: 0.82rem;
+  font-weight: 700;
+  padding: 8px 10px;
+  border-radius: 6px;
+  margin-bottom: 10px;
+}
+.login-error.hidden { display: none; }
+
+body.read-only-mode .shift-cell, body.read-only-mode .toolbar-card, body.read-only-mode .emp-row-actions { pointer-events: none !important; opacity: 0.85; }
+
+body.read-only-mode #btnAddShift, body.read-only-mode #btnPreset800, body.read-only-mode #btnResetFactory, body.read-only-mode #shiftsConfigTable [data-edit-shift], body.read-only-mode #shiftsConfigTable [data-remove-shift] { display: none !important; }
+body.read-only-mode #shiftsConfigTable .time-input, body.read-only-mode #inputImportJson { pointer-events: none !important; opacity: 0.7; }
+
+@media (min-width: 1200px) { .header-inner { flex-wrap: nowrap !important; gap: 10px !important; padding: 10px 16px !important; } .header-actions { flex-wrap: nowrap !important; gap: 5px !important; } .header-actions .btn { padding: 6px 9px !important; font-size: 0.76rem !important; } }
+
+.modal-backdrop { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; background: rgba(4, 6, 10, 0.84) !important; }
+
+body.read-only-mode .toolbar-card, body.read-only-mode #panelRulesCard { display: none !important; }
+
+.shift-cell.has-cell-note { background-color: rgba(20, 184, 166, 0.28) !important; box-shadow: inset 0 0 0 1.5px #2DD4BF !important; }
+.cell-note-icon { display: inline-flex; align-items: center; color: #2DD4BF; }
+body.read-only-mode .shift-cell { pointer-events: auto !important; cursor: default !important; }

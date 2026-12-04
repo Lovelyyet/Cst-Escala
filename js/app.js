@@ -299,6 +299,9 @@
 
   let state = loadState();
   let selectedCell = null;
+  let hoveredCell = null;
+  let heldShiftKey = null;
+  let isPaintingMouse = false;
   let pendingForceAction = null;
   let pendingLoneH4Action = null;
   let warningsExpanded = false;
@@ -308,6 +311,9 @@
 
   function pushUndoSnapshot() {
     undoStack.push({
+      employees: JSON.parse(JSON.stringify(state.employees || [])),
+      customSections: JSON.parse(JSON.stringify(state.customSections || {})),
+      sectionLabels: JSON.parse(JSON.stringify(state.sectionLabels || {})),
       assignments: JSON.parse(JSON.stringify(state.assignments || {})),
       homeOfficeCells: JSON.parse(JSON.stringify(state.homeOfficeCells || {}))
     });
@@ -321,10 +327,16 @@
       return;
     }
     redoStack.push({
+      employees: JSON.parse(JSON.stringify(state.employees || [])),
+      customSections: JSON.parse(JSON.stringify(state.customSections || {})),
+      sectionLabels: JSON.parse(JSON.stringify(state.sectionLabels || {})),
       assignments: JSON.parse(JSON.stringify(state.assignments || {})),
       homeOfficeCells: JSON.parse(JSON.stringify(state.homeOfficeCells || {}))
     });
     const snap = undoStack.pop();
+    if (snap.employees) state.employees = snap.employees;
+    if (snap.customSections) state.customSections = snap.customSections;
+    if (snap.sectionLabels) state.sectionLabels = snap.sectionLabels;
     state.assignments = snap.assignments;
     state.homeOfficeCells = snap.homeOfficeCells;
     saveState();
@@ -338,10 +350,16 @@
       return;
     }
     undoStack.push({
+      employees: JSON.parse(JSON.stringify(state.employees || [])),
+      customSections: JSON.parse(JSON.stringify(state.customSections || {})),
+      sectionLabels: JSON.parse(JSON.stringify(state.sectionLabels || {})),
       assignments: JSON.parse(JSON.stringify(state.assignments || {})),
       homeOfficeCells: JSON.parse(JSON.stringify(state.homeOfficeCells || {}))
     });
     const snap = redoStack.pop();
+    if (snap.employees) state.employees = snap.employees;
+    if (snap.customSections) state.customSections = snap.customSections;
+    if (snap.sectionLabels) state.sectionLabels = snap.sectionLabels;
     state.assignments = snap.assignments;
     state.homeOfficeCells = snap.homeOfficeCells;
     saveState();
@@ -428,6 +446,7 @@
 
   function isHelpDeskNormal(emp) {
     if (!emp) return false;
+    if (emp.section === "HELPDESK") return true;
     if (emp.isPJ) return false;
     return emp.role === "Suporte Técnico" || emp.role === "Folguista";
   }
@@ -441,12 +460,16 @@
   }
 
   function isWorkShift(code) {
-    return Boolean(code && getShiftByCode(code));
+    if (!code) return false;
+    const sh = getShiftByCode(code);
+    return Boolean(sh && !sh.countsAsOff && sh.start && sh.end);
   }
 
   function isWeeklyOffCode(code) {
     const off = getOffByCode(code);
-    return Boolean(off && off.countsAsOff);
+    if (off && off.countsAsOff) return true;
+    const sh = getShiftByCode(code);
+    return Boolean(sh && sh.countsAsOff);
   }
 
   function getAssignment(empId, dateStr) {
@@ -476,12 +499,13 @@
     if (nextVal) {
       state.homeOfficeDays[dateStr] = true;
       state.employees.forEach((emp) => {
+        if (!isHelpDeskNormal(emp)) return;
         const code = getAssignment(emp.id, dateStr);
         if (isWorkShift(code)) {
           state.homeOfficeCells[`${emp.id}|${dateStr}`] = true;
         }
       });
-      showToast(`Dia ${formatShortBR(dateStr)} marcado como Home Office (casinha adicionada).`);
+      showToast(`Dia ${formatShortBR(dateStr)} marcado como Home Office (HelpDesk).`);
     } else {
       delete state.homeOfficeDays[dateStr];
       state.employees.forEach((emp) => {
@@ -502,8 +526,9 @@
       if (state.homeOfficeCells) delete state.homeOfficeCells[`${empId}|${dateStr}`];
     } else {
       state.assignments[empId][dateStr] = code;
-      // Se o dia inteiro está marcado como Home Office e colocou turno de trabalho, aplica casinha automaticamente
-      if (state.homeOfficeDays && state.homeOfficeDays[dateStr] && isWorkShift(code)) {
+      // Se o dia inteiro está marcado como Home Office e colocou turno de trabalho no HelpDesk, aplica casinha automaticamente
+      const empObj = state.employees.find((e) => e.id === empId);
+      if (state.homeOfficeDays && state.homeOfficeDays[dateStr] && empObj && isHelpDeskNormal(empObj) && isWorkShift(code)) {
         if (!state.homeOfficeCells) state.homeOfficeCells = {};
         state.homeOfficeCells[`${empId}|${dateStr}`] = true;
       } else if (!isWorkShift(code) && state.homeOfficeCells) {
@@ -850,13 +875,6 @@
     const currentCode = getAssignment(empId, dateStr);
     if (currentCode === newCode) return;
 
-    // 1. Verificar violações de 11h de descanso ou estouro de 2 folgas semanais
-    const violations = checkPlacementViolations(empId, dateStr, newCode);
-    if (violations.length > 0) {
-      openViolationModal(violations, empId, dateStr, newCode);
-      return;
-    }
-
     pushUndoSnapshot();
     setAssignmentRaw(empId, dateStr, newCode);
     renderAll();
@@ -998,6 +1016,11 @@
   }
 
   function renderHeaderControls() {
+    const printHeaderEl = document.getElementById("printOnlyHeader");
+    if (printHeaderEl) {
+      printHeaderEl.textContent = `ESCALA SUCESSO DO CLIENTE - ${MONTH_NAMES[state.currentMonth]} ${state.currentYear}`;
+    }
+
     const selMonth = document.getElementById("selectMonth");
     const selYear = document.getElementById("selectYear");
     selMonth.value = String(state.currentMonth);
@@ -1259,7 +1282,7 @@
     let trDow = `
       <tr class="header-row-dow">
         <th class="col-emp" style="background:#171C28; color:#EAEEF6;">Agentes de atendimento</th>
-        <th class="col-role" style="background:#171C28; color:#9BA6BC;">Cargo / Setor</th>
+        <th class="col-role" style="background:#171C28; color:#9BA6BC;">seção</th>
     `;
 
     days.forEach((d) => {
@@ -1312,7 +1335,16 @@
     trDow += `</tr>`;
     thead.innerHTML = trMonth + trDow;
 
+    let hoveredHeaderDate = null;
     thead.querySelectorAll("[data-header-date]").forEach((th) => {
+      th.addEventListener("mouseenter", () => {
+        hoveredHeaderDate = th.getAttribute("data-header-date");
+      });
+      th.addEventListener("mouseleave", () => {
+        if (hoveredHeaderDate === th.getAttribute("data-header-date")) {
+          hoveredHeaderDate = null;
+        }
+      });
       th.addEventListener("click", (ev) => {
         ev.stopPropagation();
         const iso = th.getAttribute("data-header-date");
@@ -1322,19 +1354,19 @@
 
     let tbodyHtml = "";
     let lastSection = "";
-    const SECTION_LABELS = {
+    const SECTION_LABELS = Object.assign({
       HELPDESK: "HelpDesk",
       PJ: "HelpDesk PJ",
       ESTAGIO: "Estágio",
       CS: "Sucesso do Cliente"
-    };
+    }, state.sectionLabels || {}, state.customSections || {});
 
     state.employees.forEach((emp) => {
       const sec = emp.section || (emp.isPJ ? "PJ" : "HELPDESK");
       if (sec !== lastSection) {
         lastSection = sec;
         tbodyHtml += `
-          <tr class="pj-separator-row">
+          <tr class="pj-separator-row" data-drop-section="${sec}">
             <td colspan="${days.length + 4}">${SECTION_LABELS[sec] || sec}</td>
           </tr>
         `;
@@ -1353,17 +1385,20 @@
 
       const allowGroup = ["Suporte Técnico", "Folguista", "Retenção"].includes(emp.role);
       const groupClass = !allowGroup ? "" : emp.group === "1" ? "group-1" : emp.group === "2" ? "group-2" : "";
-      const cycleAttr = !allowGroup ? "" : `data-cycle-group="${emp.id}" title="Clique para alternar Grupo 1 (Amarelo) / Grupo 2 (Roxo) / Sem Grupo"`;
+      const isReadOnly = document.body.classList.contains("read-only-mode");
+      const cycleAttr = (!allowGroup || isReadOnly) ? "" : `data-cycle-group="${emp.id}" title="Clique para alternar Grupo 1 (Amarelo) / Grupo 2 (Roxo) / Sem Grupo"`;
 
       tbodyHtml += `
-        <tr class="emp-row ${groupClass}" data-emp-row="${emp.id}">
-          <td class="col-emp" ${cycleAttr}>
+        <tr class="emp-row ${groupClass}" data-emp-row="${emp.id}" data-drop-section="${sec}">
+          <td class="col-emp" draggable="${isReadOnly ? "false" : "true"}" data-drag-emp="${emp.id}" ${cycleAttr}>
             <div class="emp-cell-inner">
               <span class="emp-name-text" title="${escapeHtml(emp.name)}">${escapeHtml(emp.name)}</span>
+              ${isReadOnly ? "" : `
               <div class="emp-row-actions no-print">
                 <button type="button" class="icon-mini-btn" data-edit-emp="${emp.id}" title="Editar colaborador">${icon("pencil", 13)}</button>
                 <button type="button" class="icon-mini-btn" data-del-emp="${emp.id}" title="Remover colaborador">${icon("trash-2", 13)}</button>
               </div>
+              `}
             </div>
           </td>
           <td class="col-role" ${cycleAttr}>${escapeHtml(emp.role)}</td>
@@ -1373,8 +1408,19 @@
         const code = getAssignment(emp.id, d.iso);
         const key = `${emp.id}|${d.iso}`;
         const hasRestErr = audit.restConflictCells.has(key);
-        const hasMissingOff = audit.missingOffCells.has(key);
+        const hasMissingOff = hasValidated && audit.missingOffCells.has(key);
         const hasHome = isCellHomeOffice(emp.id, d.iso);
+        const rawNote = state.cellNotes && state.cellNotes[key];
+        const noteText = typeof rawNote === "string" ? rawNote : (rawNote && rawNote.text) || "";
+        const curUname = sessionStorage.getItem("cst_escala_auth_user") || "";
+        let canSeeNote = Boolean(noteText);
+        if (canSeeNote && rawNote && typeof rawNote === "object" && Array.isArray(rawNote.viewers)) {
+          const usersArr = JSON.parse(localStorage.getItem("cst_escala_users_v1") || "[]");
+          const curU = usersArr.find((x) => x.username === curUname);
+          const isG = Boolean(curU && curU.isAdmin);
+          canSeeNote = isG || rawNote.viewers.includes(curUname);
+        }
+        const cellNote = canSeeNote ? noteText : "";
         const isSelected = selectedCell && selectedCell.empId === emp.id && selectedCell.dateStr === d.iso;
 
         const cellClasses = [
@@ -1387,6 +1433,7 @@
           d.isWeekEnd ? "week-end" : "",
           hasRestErr ? "conflict-rest" : "",
           hasMissingOff ? "week-missing-off" : "",
+          cellNote ? "has-cell-note" : "",
           isSelected ? "selected-cell" : ""
         ].filter(Boolean).join(" ");
 
@@ -1401,12 +1448,16 @@
           tooltip += ": Sem horário definido";
         }
         if (hasHome) tooltip += " [Home Office]";
+        if (cellNote) tooltip += ` | OBSERVAÇÃO: ${cellNote}`;
         if (hasRestErr) tooltip += " | CONFLITO: Menos de 11h de descanso!";
         if (hasMissingOff) tooltip += " | AVISO: Semana com menos de 2 folgas!";
 
-        const innerContent = hasHome
-          ? `<span class="cell-content-wrap"><span>${escapeHtml(code)}</span><span class="cell-home-icon">${icon("home", 11)}</span></span>`
-          : escapeHtml(code);
+        let innerContent = escapeHtml(code);
+        if (hasHome || cellNote) {
+          const homeSvg = hasHome ? `<span class="cell-home-icon">${icon("home", 11)}</span>` : "";
+          const noteSvg = cellNote ? `<span class="cell-note-icon">${icon("octagon-alert", 11)}</span>` : "";
+          innerContent = `<span class="cell-content-wrap"><span>${escapeHtml(code)}</span>${homeSvg}${noteSvg}</span>`;
+        }
 
         tbodyHtml += `
           <td class="${cellClasses}"
@@ -1501,11 +1552,29 @@
         updateDragPreview();
       });
 
+      td.addEventListener("mousedown", (ev) => {
+        if (ev.button === 0 && heldShiftKey && !document.body.classList.contains("read-only-mode")) {
+          ev.preventDefault();
+          isPaintingMouse = true;
+          const sh = getShiftByCode("H" + heldShiftKey);
+          if (sh) {
+            attemptAssignCell(td.getAttribute("data-cell-emp"), td.getAttribute("data-cell-date"), sh.code);
+          }
+          return;
+        }
+      });
+
       td.addEventListener("mouseenter", () => {
-        if (!dragState || !dragState.active) return;
         const empId = td.getAttribute("data-cell-emp");
-        if (empId !== dragState.empId) return;
         const dateStr = td.getAttribute("data-cell-date");
+        hoveredCell = { empId, dateStr };
+        if (isPaintingMouse && heldShiftKey && !document.body.classList.contains("read-only-mode")) {
+          const sh = getShiftByCode("H" + heldShiftKey);
+          if (sh) attemptAssignCell(empId, dateStr, sh.code);
+          return;
+        }
+        if (!dragState || !dragState.active) return;
+        if (empId !== dragState.empId) return;
         if (dateStr !== dragState.endDate) {
           dragState.endDate = dateStr;
           dragState.moved = true;
@@ -1513,7 +1582,58 @@
         }
       });
 
+      td.addEventListener("mouseleave", () => {
+        if (hoveredCell && hoveredCell.empId === td.getAttribute("data-cell-emp") && hoveredCell.dateStr === td.getAttribute("data-cell-date")) {
+          hoveredCell = null;
+        }
+      });
+
+      td.addEventListener("contextmenu", (ev) => {
+        if (document.body.classList.contains("read-only-mode")) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        const empId = td.getAttribute("data-cell-emp");
+        const dateStr = td.getAttribute("data-cell-date");
+        const key = `${empId}|${dateStr}`;
+        const menu = document.getElementById("cellContextMenu");
+        if (!menu.classList.contains("hidden") && menu.getAttribute("data-ctx-emp") === empId && menu.getAttribute("data-ctx-date") === dateStr) {
+          menu.classList.add("hidden");
+          return;
+        }
+        const hasNote = Boolean(state.cellNotes && state.cellNotes[key]);
+        document.getElementById("btnContextAddNoteText").textContent = hasNote ? "Editar nota" : "Adicionar uma nota";
+        menu.setAttribute("data-ctx-emp", empId);
+        menu.setAttribute("data-ctx-date", dateStr);
+        menu.style.left = `${Math.min(ev.clientX, window.innerWidth - 205)}px`;
+        menu.style.top = `${Math.min(ev.clientY, window.innerHeight - 60)}px`;
+        menu.classList.remove("hidden");
+      });
+
       td.addEventListener("click", (ev) => {
+        if (document.body.classList.contains("read-only-mode")) {
+          const empId = td.getAttribute("data-cell-emp");
+          const dateStr = td.getAttribute("data-cell-date");
+          const key = `${empId}|${dateStr}`;
+          const rawNote = state.cellNotes && state.cellNotes[key];
+          const noteTxt = typeof rawNote === "string" ? rawNote : (rawNote && rawNote.text) || "";
+          if (!noteTxt) return;
+          if (rawNote && typeof rawNote === "object" && Array.isArray(rawNote.viewers)) {
+            const curUname = sessionStorage.getItem("cst_escala_auth_user") || "";
+            if (!rawNote.viewers.includes(curUname)) return;
+          }
+          document.getElementById("cellNoteViewersGroup").style.display = "none";
+          const emp = state.employees.find((e) => e.id === empId);
+          document.getElementById("cellNoteKey").value = key;
+          document.getElementById("cellNoteModalTitle").textContent = `Observação — ${emp ? emp.name : ""} (${formatShortBR(dateStr)})`;
+          const inp = document.getElementById("cellNoteInput");
+          inp.value = noteTxt;
+          inp.readOnly = true;
+          document.getElementById("btnDeleteCellNote").style.display = "none";
+          document.querySelector('#cellNoteForm button[type="submit"]').style.display = "none";
+          document.getElementById("btnCancelCellNote").textContent = "Fechar";
+          document.getElementById("cellNoteModal").classList.remove("hidden");
+          return;
+        }
         ev.stopPropagation();
         if (suppressNextClick) return;
         closeDayPopover();
@@ -1559,6 +1679,87 @@
       btn.addEventListener("click", () => deleteEmployee(btn.getAttribute("data-del-emp")));
     });
 
+    // Arrastar colaborador pelo nome para outro setor (HelpDesk, HelpDesk PJ, Estágio, Sucesso do Cliente)
+    let draggedEmpId = null;
+    tbody.querySelectorAll("[data-drag-emp]").forEach((cell) => {
+      cell.addEventListener("dragstart", (ev) => {
+        if (document.body.classList.contains("read-only-mode")) {
+          ev.preventDefault();
+          return;
+        }
+        draggedEmpId = cell.getAttribute("data-drag-emp");
+        ev.dataTransfer.effectAllowed = "move";
+        ev.dataTransfer.setData("text/plain", draggedEmpId);
+      });
+      cell.addEventListener("dragend", () => {
+        draggedEmpId = null;
+        tbody.querySelectorAll(".drop-target-highlight").forEach((el) => el.classList.remove("drop-target-highlight"));
+      });
+    });
+
+    tbody.querySelectorAll("[data-drop-section]").forEach((row) => {
+      row.addEventListener("dragover", (ev) => {
+        if (!draggedEmpId) return;
+        ev.preventDefault();
+        ev.dataTransfer.dropEffect = "move";
+        tbody.querySelectorAll(".drop-target-highlight").forEach((el) => el.classList.remove("drop-target-highlight"));
+        row.classList.add("drop-target-highlight");
+      });
+      row.addEventListener("dragleave", () => {
+        row.classList.remove("drop-target-highlight");
+      });
+      row.addEventListener("drop", (ev) => {
+        ev.preventDefault();
+        row.classList.remove("drop-target-highlight");
+        const empId = draggedEmpId || ev.dataTransfer.getData("text/plain");
+        draggedEmpId = null;
+        if (!empId) return;
+        const targetSec = row.getAttribute("data-drop-section");
+        const targetEmpId = row.getAttribute("data-emp-row");
+        const empIdx = state.employees.findIndex((e) => e.id === empId);
+        if (empIdx < 0 || !targetSec) return;
+        const emp = state.employees[empIdx];
+
+        emp.section = targetSec;
+        if (targetSec === "HELPDESK") {
+          emp.isPJ = false;
+          if (!["Suporte Técnico", "Folguista"].includes(emp.role)) emp.role = "Suporte Técnico";
+        } else if (targetSec === "PJ") {
+          emp.isPJ = true;
+          emp.role = "Suporte Técnico PJ";
+          emp.group = "";
+        } else if (targetSec === "ESTAGIO") {
+          emp.isPJ = true;
+          if (!["Estágio suporte", "Estágio SAC"].includes(emp.role)) emp.role = "Estágio suporte";
+          emp.group = "";
+        } else if (targetSec === "CS") {
+          emp.isPJ = true;
+          if (!["CS", "Retenção"].includes(emp.role)) emp.role = "CS";
+          if (emp.role === "CS") emp.group = "";
+        }
+
+        if (targetEmpId && targetEmpId !== empId) {
+          state.employees.splice(empIdx, 1);
+          const targetIdx = state.employees.findIndex((e) => e.id === targetEmpId);
+          const rect = row.getBoundingClientRect();
+          const insertAfter = ev.clientY > rect.top + rect.height / 2;
+          const insertAt = insertAfter ? targetIdx + 1 : targetIdx;
+          state.employees.splice(insertAt, 0, emp);
+        }
+
+        const secOrder = { HELPDESK: 1, PJ: 2, ESTAGIO: 3, CS: 4 };
+        state.employees.sort((a, b) => {
+          const sa = secOrder[a.section || (a.isPJ ? "PJ" : "HELPDESK")] || 9;
+          const sb = secOrder[b.section || (b.isPJ ? "PJ" : "HELPDESK")] || 9;
+          return sa - sb;
+        });
+
+        saveState();
+        renderAll();
+        showToast(`${emp.name} movido para ${SECTION_LABELS[targetSec] || targetSec}!`);
+      });
+    });
+
     if (!state.showCoverage) {
       tfoot.innerHTML = "";
       return;
@@ -1574,7 +1775,7 @@
       </tr>
     `;
 
-    state.shifts.filter((sh) => ["H1", "H2", "H3", "H4"].includes(sh.code)).forEach((sh) => {
+    state.shifts.filter((sh) => sh.category === "HELPDESK" || (!sh.category && ["H1", "H2", "H3", "H4"].includes(sh.code))).forEach((sh) => {
       tfootHtml += `
         <tr class="coverage-row">
           <td class="col-emp" style="font-weight:800;">Turno ${escapeHtml(sh.code)}</td>
@@ -1690,6 +1891,7 @@
     document.getElementById("btnDayToggleHoliday").addEventListener("click", () => {
       if (state.holidays[dateStr]) {
         delete state.holidays[dateStr];
+        restoreHolidayForDate(dateStr);
         showToast(`Dia ${formatShortBR(dateStr)} desmarcado como feriado.`);
       } else {
         state.holidays[dateStr] = true;
@@ -1853,6 +2055,7 @@
       { key: "HELPDESK", label: "Horários HelpDesk (H1 – H4)" },
       { key: "COMERCIAL", label: "Horários Comercial (H5 – H7, H11)" },
       { key: "ESTAGIO", label: "Horários Estágio (H8 – H10)" },
+      { key: "ESPECIAL", label: "Turnos Especiais (ex: Aula Senac)" },
       { key: "OUTROS", label: "Outros Horários" }
     ];
 
@@ -1922,6 +2125,25 @@
     });
 
     tbody.innerHTML = html;
+
+    const printLegendEl = document.getElementById("printOnlyLegend");
+    if (printLegendEl) {
+      let pHtml = `<table class="print-legend-table"><thead><tr><th>Horários</th><th>Entrada</th><th>Saída</th><th>Retorno</th><th>Saída</th><th>Total</th></tr></thead><tbody>`;
+      state.shifts.forEach((sh) => {
+        const mins = calcShiftDurationMinutes(sh);
+        pHtml += `<tr><td><strong>${escapeHtml(sh.code)}</strong></td><td>${sh.start}</td><td>${sh.breakStart || "-"}</td><td>${sh.breakEnd || "-"}</td><td>${sh.end}</td><td>${formatMinutesToHMS(mins)}</td></tr>`;
+      });
+      pHtml += `</tbody></table>`;
+      pHtml += `<table class="print-legend-table"><thead><tr><th colspan="2">LEGENDA</th></tr></thead><tbody>
+        <tr><td><strong>R</strong></td><td>Repouso Semanal</td></tr>
+        <tr><td><strong>RF</strong></td><td>Repouso Feriado</td></tr>
+        <tr><td><strong>DO</strong></td><td>Day Off (Aniversário)</td></tr>
+        <tr><td><strong>FE</strong></td><td>Férias</td></tr>
+        <tr><td><strong>FBH</strong></td><td>Folga Banco de Horas</td></tr>
+        <tr><td><strong>C</strong></td><td>Compensação / Estágio</td></tr>
+      </tbody></table>`;
+      printLegendEl.innerHTML = pHtml;
+    }
 
     tbody.querySelectorAll(".time-input").forEach((inp) => {
       inp.addEventListener("change", () => {
@@ -2002,6 +2224,13 @@
       breakStartInput.value = sh.breakStart || "";
       breakEndInput.value = sh.breakEnd || "";
       endInput.value = sh.end;
+      const cat = sh.category || (["H1", "H2", "H3", "H4"].includes(sh.code) ? "HELPDESK" : ["H8", "H9", "H10"].includes(sh.code) ? "ESTAGIO" : "COMERCIAL");
+      const rad = document.querySelector(`input[name="shiftCategory"][value="${cat}"]`);
+      if (rad) rad.checked = true;
+      document.getElementById("shiftInputNote").value = sh.note || "";
+      document.getElementById("shiftCountsAsOff").checked = Boolean(sh.countsAsOff);
+      document.getElementById("shiftNoteGroup").style.display = cat === "ESPECIAL" ? "" : "none";
+      document.getElementById("shiftTimesGroup").style.display = cat === "ESPECIAL" ? "none" : "";
       submitBtn.textContent = `Salvar Alteração em ${sh.code}`;
     } else {
       const nextCode = `H${state.shifts.length + 1}`;
@@ -2011,6 +2240,12 @@
       breakStartInput.value = "13:00";
       breakEndInput.value = "14:00";
       endInput.value = "18:00";
+      const rad = document.querySelector(`input[name="shiftCategory"][value="HELPDESK"]`);
+      if (rad) rad.checked = true;
+      document.getElementById("shiftInputNote").value = "";
+      document.getElementById("shiftCountsAsOff").checked = false;
+      document.getElementById("shiftNoteGroup").style.display = "none";
+      document.getElementById("shiftTimesGroup").style.display = "";
       submitBtn.textContent = "Criar Novo Turno";
     }
 
@@ -2031,15 +2266,18 @@
 
   function renderCompatibilityMatrix() {
     const tbl = document.getElementById("compatMatrixTable");
+    const helpdeskShifts = state.shifts.filter(
+      (s) => s.category === "HELPDESK" || (!s.category && ["H1", "H2", "H3", "H4"].includes(s.code))
+    );
     let html = `<thead><tr><th>Hoje &darr; \\ Amanhã &rarr;</th>`;
-    state.shifts.forEach((s2) => {
+    helpdeskShifts.forEach((s2) => {
       html += `<th>${escapeHtml(s2.code)}<br/><span style="font-size:0.66rem; font-weight:500; color:var(--text-secondary);">entra ${s2.start}</span></th>`;
     });
     html += `</tr></thead><tbody>`;
 
-    state.shifts.forEach((s1) => {
+    helpdeskShifts.forEach((s1) => {
       html += `<tr><th style="text-align:left;">${escapeHtml(s1.code)} <span style="font-size:0.66rem; font-weight:500; color:var(--text-secondary);">(sai ${s1.end})</span></th>`;
-      state.shifts.forEach((s2) => {
+      helpdeskShifts.forEach((s2) => {
         const rest = calcRestBetweenShifts(s1, s2);
         const ok = rest >= MIN_REST_MINUTES;
         html += `
@@ -2066,6 +2304,18 @@
     const roleField = document.getElementById("empInputRole");
     const groupField = document.getElementById("empInputGroup");
 
+    const roleSel = document.getElementById("empInputRole");
+    if (roleSel && state.customSections) {
+      Object.values(state.customSections).forEach((secName) => {
+        if (!Array.from(roleSel.options).some((o) => o.value === secName)) {
+          const opt = document.createElement("option");
+          opt.value = secName;
+          opt.textContent = secName;
+          roleSel.appendChild(opt);
+        }
+      });
+    }
+
     if (empId) {
       const emp = state.employees.find((e) => e.id === empId);
       if (!emp) return;
@@ -2090,6 +2340,7 @@
     const emp = state.employees.find((e) => e.id === empId);
     if (!emp) return;
     if (!confirm(`Remover "${emp.name}" da escala?`)) return;
+    pushUndoSnapshot();
     state.employees = state.employees.filter((e) => e.id !== empId);
     delete state.assignments[empId];
     saveState();
@@ -2223,6 +2474,7 @@
 
   function showToast(msg) {
     const container = document.getElementById("toastContainer");
+    container.innerHTML = "";
     const el = document.createElement("div");
     el.className = "toast-item";
     el.textContent = msg;
@@ -2354,7 +2606,11 @@
     });
 
     document.getElementById("btnExportExcel").addEventListener("click", exportColoredExcel);
-    document.getElementById("btnPrint").addEventListener("click", () => window.print());
+    document.getElementById("btnPrint").addEventListener("click", () => {
+      selectedCell = null;
+      document.querySelectorAll(".cell-selected").forEach((el) => el.classList.remove("cell-selected"));
+      window.print();
+    });
 
     document.getElementById("btnClearMonth").addEventListener("click", () => {
       const mName = `${MONTH_NAMES[state.currentMonth]} ${state.currentYear}`;
@@ -2376,14 +2632,6 @@
       saveState();
       renderAll();
       showToast(`Escala de ${mName} limpa! Adicione os turnos e clique em Validar ao finalizar.`);
-    });
-
-    document.getElementById("btnPreset712").addEventListener("click", () => {
-      const customExtras = state.shifts.filter((s) => !["H1", "H2", "H3", "H4"].includes(s.code));
-      state.shifts = [...JSON.parse(JSON.stringify(SHIFT_PRESETS["7h12"])), ...customExtras];
-      saveState();
-      renderAll();
-      showToast("Padrão de horários 7h12min aplicado!");
     });
 
     document.getElementById("btnPreset800").addEventListener("click", () => {
@@ -2420,6 +2668,97 @@
       if (typeof fn === "function") fn();
     });
 
+    // Modal de Gerenciar Seções (Renomear, Excluir, Criar)
+    const renderSectionsManagerList = () => {
+      const container = document.getElementById("sectionsListContainer");
+      const allSecs = Object.assign({
+        HELPDESK: "HelpDesk",
+        PJ: "HelpDesk PJ",
+        ESTAGIO: "Estágio",
+        CS: "Sucesso do Cliente"
+      }, state.sectionLabels || {}, state.customSections || {});
+
+      let html = "";
+      Object.keys(allSecs).forEach((secKey) => {
+        const label = allSecs[secKey];
+        html += `
+          <div style="display:flex; gap:6px; align-items:center;">
+            <input type="text" class="form-input" data-sec-rename-input="${secKey}" value="${escapeHtml(label)}" style="padding:6px 10px; font-size:0.84rem;" />
+            <button type="button" class="btn btn-outline btn-sm" data-sec-save="${secKey}">Salvar</button>
+            <button type="button" class="btn btn-danger-soft btn-sm" data-sec-del="${secKey}" title="Excluir seção">${icon("trash-2", 13)}</button>
+          </div>
+        `;
+      });
+      container.innerHTML = html;
+
+      container.querySelectorAll("[data-sec-save]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const k = btn.getAttribute("data-sec-save");
+          const inp = container.querySelector(`[data-sec-rename-input="${k}"]`);
+          const newName = inp ? inp.value.trim() : "";
+          if (!newName) return;
+          if (!state.sectionLabels) state.sectionLabels = {};
+          state.sectionLabels[k] = newName;
+          if (state.customSections && state.customSections[k]) {
+            state.customSections[k] = newName;
+          }
+          saveState();
+          renderAll();
+          renderSectionsManagerList();
+          showToast(`Seção renomeada para "${newName}"!`);
+        });
+      });
+
+      container.querySelectorAll("[data-sec-del]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const k = btn.getAttribute("data-sec-del");
+          const countInSec = state.employees.filter((e) => (e.section || (e.isPJ ? "PJ" : "HELPDESK")) === k).length;
+          if (!confirm(`Excluir esta seção? ${countInSec > 0 ? `Os ${countInSec} colaborador(es) dela também serão removidos da escala.` : ""}`)) return;
+          pushUndoSnapshot();
+          if (state.customSections) delete state.customSections[k];
+          if (state.sectionLabels) delete state.sectionLabels[k];
+          state.employees = state.employees.filter((e) => (e.section || (e.isPJ ? "PJ" : "HELPDESK")) !== k);
+          saveState();
+          renderAll();
+          renderSectionsManagerList();
+          showToast("Seção excluída.");
+        });
+      });
+    };
+
+    document.getElementById("btnNewSection").addEventListener("click", () => {
+      document.getElementById("sectionInputName").value = "";
+      document.getElementById("sectionRequiresTwoOffs").checked = true;
+      renderSectionsManagerList();
+      document.getElementById("sectionModal").classList.remove("hidden");
+      setTimeout(() => document.getElementById("sectionInputName").focus(), 50);
+    });
+    const closeSectionModal = () => document.getElementById("sectionModal").classList.add("hidden");
+    document.getElementById("btnCloseSectionModal").addEventListener("click", closeSectionModal);
+    document.getElementById("btnCancelSection").addEventListener("click", closeSectionModal);
+    document.getElementById("sectionForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const secName = document.getElementById("sectionInputName").value.trim();
+      if (!secName) return;
+      const key = "SEC_" + secName.toUpperCase().replace(/[^A-Z0-9]+/g, "_");
+      if (!state.customSections) state.customSections = {};
+      state.customSections[key] = secName;
+
+      const roleSel = document.getElementById("empInputRole");
+      if (roleSel && !Array.from(roleSel.options).some((o) => o.value === secName)) {
+        const opt = document.createElement("option");
+        opt.value = secName;
+        opt.textContent = secName;
+        roleSel.appendChild(opt);
+      }
+
+      document.getElementById("sectionInputName").value = "";
+      saveState();
+      renderAll();
+      renderSectionsManagerList();
+      showToast(`Seção "${secName}" criada!`);
+    });
+
     // Modal de Colaborador
     document.getElementById("btnAddEmployee").addEventListener("click", () => openEmployeeModal(null));
     const closeEmpModal = () => document.getElementById("employeeModal").classList.add("hidden");
@@ -2433,7 +2772,13 @@
       const role = document.getElementById("empInputRole").value;
       const allowGroupForRole = ["Suporte Técnico", "Folguista", "Retenção"].includes(role);
       const group = allowGroupForRole ? document.getElementById("empInputGroup").value : "";
-      const isPJ = ["Suporte Técnico PJ", "Estágio suporte", "Estágio SAC", "CS", "Retenção"].includes(role);
+      const customSecKey = Object.keys(state.customSections || {}).find((k) => state.customSections[k] === role);
+      const isPJ = Boolean(customSecKey) || ["Suporte Técnico PJ", "Estágio suporte", "Estágio SAC", "CS", "Retenção"].includes(role);
+      const section =
+        customSecKey ? customSecKey :
+        role === "Suporte Técnico PJ" ? "PJ" :
+        role === "Estágio suporte" || role === "Estágio SAC" ? "ESTAGIO" :
+        role === "CS" || role === "Retenção" ? "CS" : "HELPDESK";
       if (!name) return;
 
       if (id) {
@@ -2443,22 +2788,28 @@
           emp.role = role || "Suporte Técnico";
           emp.group = group;
           emp.isPJ = isPJ;
+          emp.section = section;
         }
         showToast(`Dados de ${name} atualizados!`);
       } else {
         const newId = "emp_" + Date.now();
-        state.employees.push({ id: newId, name, role: role || "Suporte Técnico", group, isPJ });
+        state.employees.push({ id: newId, name, role: role || "Suporte Técnico", group, isPJ, section });
         state.assignments[newId] = {};
-        warningsExpanded = true;
-        showToast(`Colaborador ${name} adicionado! Lembre-se de definir as 2 folgas semanais.`);
+        showToast(`Colaborador ${name} adicionado em ${section}!`);
       }
+
+      const secOrder = { HELPDESK: 1, PJ: 2, ESTAGIO: 3, CS: 4 };
+      state.employees.sort((a, b) => {
+        const sa = secOrder[a.section || (a.isPJ ? "PJ" : "HELPDESK")] || 9;
+        const sb = secOrder[b.section || (b.isPJ ? "PJ" : "HELPDESK")] || 9;
+        return sa - sb;
+      });
       closeEmpModal();
       saveState();
       renderAll();
     });
 
     // Modal de Edição / Criação de Horários (H1–H4...)
-    document.getElementById("btnOpenShiftManager").addEventListener("click", () => openShiftModal(0));
     document.getElementById("btnQuickEditShiftsFromBar").addEventListener("click", () => openShiftModal(0));
     document.getElementById("btnAddShift").addEventListener("click", () => openShiftModal(-1));
 
@@ -2468,6 +2819,14 @@
 
     ["shiftInputStart", "shiftInputBreakStart", "shiftInputBreakEnd", "shiftInputEnd"].forEach((fieldId) => {
       document.getElementById(fieldId).addEventListener("input", updateShiftModalPreview);
+    });
+
+    document.querySelectorAll('input[name="shiftCategory"]').forEach((rad) => {
+      rad.addEventListener("change", () => {
+        const isSpec = rad.value === "ESPECIAL" && rad.checked;
+        document.getElementById("shiftNoteGroup").style.display = isSpec ? "" : "none";
+        document.getElementById("shiftTimesGroup").style.display = isSpec ? "none" : "";
+      });
     });
 
     const closeShiftModal = () => document.getElementById("shiftModal").classList.add("hidden");
@@ -2482,8 +2841,13 @@
       const breakStart = document.getElementById("shiftInputBreakStart").value;
       const breakEnd = document.getElementById("shiftInputBreakEnd").value;
       const end = document.getElementById("shiftInputEnd").value;
+      const catEl = document.querySelector('input[name="shiftCategory"]:checked');
+      const category = catEl ? catEl.value : "HELPDESK";
+      const note = category === "ESPECIAL" ? document.getElementById("shiftInputNote").value.trim() : "";
+      const countsAsOff = category === "ESPECIAL" ? document.getElementById("shiftCountsAsOff").checked : false;
 
-      if (!code || !start || !end) return;
+      if (!code) return;
+      if (category !== "ESPECIAL" && (!start || !end)) return;
 
       if (getOffByCode(code)) {
         alert(`A sigla "${code}" é reservada para folgas/ausências!`);
@@ -2498,7 +2862,7 @@
 
       if (editIdx >= 0 && state.shifts[editIdx]) {
         const oldCode = state.shifts[editIdx].code;
-        state.shifts[editIdx] = { code, start, breakStart, breakEnd, end };
+        state.shifts[editIdx] = Object.assign({}, state.shifts[editIdx], { code, category, note, countsAsOff, start, breakStart, breakEnd, end });
 
         if (oldCode !== code) {
           Object.keys(state.assignments).forEach((empId) => {
@@ -2512,8 +2876,8 @@
         }
         showToast(`Turno ${code} atualizado para ${start} às ${end}!`);
       } else {
-        state.shifts.push({ code, start, breakStart, breakEnd, end });
-        showToast(`Novo turno ${code} (${start} às ${end}) criado!`);
+        state.shifts.push({ code, category, note, countsAsOff, start, breakStart, breakEnd, end });
+        showToast(`Novo turno ${code} criado!`);
       }
 
       closeShiftModal();
@@ -2575,6 +2939,98 @@
       }
     });
 
+    // Menu de contexto (Botão Direito -> Adicionar uma nota)
+    const ctxMenu = document.getElementById("cellContextMenu");
+    document.getElementById("btnContextAddNote").addEventListener("click", () => {
+      const empId = ctxMenu.getAttribute("data-ctx-emp");
+      const dateStr = ctxMenu.getAttribute("data-ctx-date");
+      ctxMenu.classList.add("hidden");
+      if (!empId || !dateStr) return;
+      const emp = state.employees.find((e) => e.id === empId);
+      const key = `${empId}|${dateStr}`;
+      document.getElementById("cellNoteKey").value = key;
+      document.getElementById("cellNoteModalTitle").textContent = `Observação — ${emp ? emp.name : ""} (${formatShortBR(dateStr)})`;
+      const rawNote = state.cellNotes && state.cellNotes[key];
+      const inp = document.getElementById("cellNoteInput");
+      inp.value = typeof rawNote === "string" ? rawNote : (rawNote && rawNote.text) || "";
+      inp.readOnly = false;
+      const vGroup = document.getElementById("cellNoteViewersGroup");
+      const vList = document.getElementById("cellNoteViewersList");
+      vGroup.style.display = "";
+      const allUsers = JSON.parse(localStorage.getItem("cst_escala_users_v1") || "[]").filter((u) => !u.isAdmin);
+      const selectedViewers = (rawNote && typeof rawNote === "object" && Array.isArray(rawNote.viewers)) ? rawNote.viewers : [];
+      vList.innerHTML = allUsers.length === 0
+        ? `<span style="font-size:0.78rem; color:var(--text-secondary);">Nenhum usuário padrão cadastrado.</span>`
+        : allUsers.map((u) => `
+            <label class="toggle-label" style="color:var(--text-primary); font-weight:600;">
+              <input type="checkbox" class="note-viewer-chk" value="${escapeHtml(u.username)}" ${selectedViewers.includes(u.username) ? "checked" : ""} />
+              ${escapeHtml(u.username)}
+            </label>
+          `).join("");
+      document.getElementById("btnDeleteCellNote").style.display = "";
+      document.querySelector('#cellNoteForm button[type="submit"]').style.display = "";
+      document.getElementById("btnCancelCellNote").textContent = "Cancelar";
+      document.getElementById("cellNoteModal").classList.remove("hidden");
+      setTimeout(() => document.getElementById("cellNoteInput").focus(), 50);
+    });
+    document.addEventListener("click", () => ctxMenu.classList.add("hidden"));
+
+    // Modal de Observação / Aviso no Horário (Botão Direito)
+    const closeCellNote = () => document.getElementById("cellNoteModal").classList.add("hidden");
+    document.getElementById("btnCloseCellNoteModal").addEventListener("click", closeCellNote);
+    document.getElementById("btnCancelCellNote").addEventListener("click", closeCellNote);
+    document.getElementById("btnDeleteCellNote").addEventListener("click", () => {
+      const k = document.getElementById("cellNoteKey").value;
+      if (state.cellNotes && k) delete state.cellNotes[k];
+      closeCellNote();
+      saveState();
+      renderAll();
+      showToast("Observação removida.");
+    });
+    document.getElementById("cellNoteForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const k = document.getElementById("cellNoteKey").value;
+      const txt = document.getElementById("cellNoteInput").value.trim();
+      if (!state.cellNotes) state.cellNotes = {};
+      if (txt) {
+        const viewers = Array.from(document.querySelectorAll(".note-viewer-chk:checked")).map((c) => c.value);
+        state.cellNotes[k] = { text: txt, viewers };
+        showToast("Observação salva no horário!");
+      } else {
+        delete state.cellNotes[k];
+      }
+      closeCellNote();
+      saveState();
+      renderAll();
+    });
+
+    // Minimizar / Expandir barra de Modo de Edição
+    const btnToggleToolbar = document.getElementById("btnToggleToolbar");
+    const toolbarCard = document.getElementById("toolbarCard");
+    if (btnToggleToolbar && toolbarCard) {
+      btnToggleToolbar.addEventListener("click", () => {
+        const isMin = toolbarCard.classList.toggle("toolbar-minimized");
+        const brushEl = document.getElementById("brushToolbar");
+        const optsEl = toolbarCard.querySelector(".toolbar-options");
+        const minLabel = document.getElementById("toolbarMinimizedLabel");
+        if (brushEl) brushEl.style.display = isMin ? "none" : "";
+        if (optsEl) optsEl.style.display = isMin ? "none" : "";
+        if (minLabel) minLabel.style.display = isMin ? "inline-block" : "none";
+        btnToggleToolbar.textContent = isMin ? "Expandir" : "Minimizar";
+      });
+    }
+
+    document.addEventListener("keyup", (e) => {
+      if (e.key === heldShiftKey) heldShiftKey = null;
+    });
+    document.addEventListener("mouseup", () => {
+      isPaintingMouse = false;
+    });
+    window.addEventListener("blur", () => {
+      heldShiftKey = null;
+      isPaintingMouse = false;
+    });
+
     // Atalhos de Teclado Rápidos (incluindo Ctrl+Z)
     document.addEventListener("keydown", (e) => {
       const tag = (e.target && e.target.tagName) || "";
@@ -2602,9 +3058,31 @@
         closeDayPopover();
         return;
       }
-      if (!selectedCell) return;
+      if (e.key.toUpperCase() === "H" && hoveredHeaderDate && !document.body.classList.contains("read-only-mode")) {
+        e.preventDefault();
+        if (!state.homeOfficeCells) state.homeOfficeCells = {};
+        const hdEmps = state.employees.filter((emp) => isHelpDeskNormal(emp));
+        const allActive = hdEmps.length > 0 && hdEmps.every((emp) => state.homeOfficeCells[`${emp.id}|${hoveredHeaderDate}`]);
+        hdEmps.forEach((emp) => {
+          const key = `${emp.id}|${hoveredHeaderDate}`;
+          if (allActive) {
+            delete state.homeOfficeCells[key];
+          } else {
+            state.homeOfficeCells[key] = true;
+          }
+        });
+        saveState();
+        renderAll();
+        showToast(allActive ? `Home Office removido do HelpDesk em ${formatShortBR(hoveredHeaderDate)}.` : `Home Office aplicado ao HelpDesk em ${formatShortBR(hoveredHeaderDate)}!`);
+        return;
+      }
+      if (["1", "2", "3", "4", "5", "6", "7", "8", "9"].includes(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        heldShiftKey = e.key;
+      }
+      const targetCell = hoveredCell || selectedCell;
+      if (!targetCell) return;
 
-      const { empId, dateStr } = selectedCell;
+      const { empId, dateStr } = targetCell;
       const keyUpper = e.key.toUpperCase();
 
       if (["1", "2", "3", "4", "5", "6", "7", "8", "9"].includes(e.key)) {
@@ -2666,15 +3144,39 @@
 
   function applyHolidayRFForNonHelpDesk() {
     if (!state.holidays) return;
+    if (!state.holidayPrevAssignments) state.holidayPrevAssignments = {};
     Object.keys(state.holidays).forEach((iso) => {
       if (!state.holidays[iso]) return;
       state.employees.forEach((emp) => {
         if (isHelpDeskNormal(emp)) return;
         if (!state.assignments[emp.id]) state.assignments[emp.id] = {};
-        if (state.assignments[emp.id][iso] !== "FE") {
+        const cur = state.assignments[emp.id][iso];
+        if (cur !== "FE" && cur !== "RF") {
+          const key = `${emp.id}|${iso}`;
+          if (!(key in state.holidayPrevAssignments)) {
+            state.holidayPrevAssignments[key] = cur || "";
+          }
           state.assignments[emp.id][iso] = "RF";
         }
       });
+    });
+  }
+
+  function restoreHolidayForDate(dateStr) {
+    if (!state.holidayPrevAssignments) return;
+    state.employees.forEach((emp) => {
+      if (isHelpDeskNormal(emp)) return;
+      const key = `${emp.id}|${dateStr}`;
+      if (key in state.holidayPrevAssignments) {
+        const prev = state.holidayPrevAssignments[key];
+        if (!state.assignments[emp.id]) state.assignments[emp.id] = {};
+        if (prev) {
+          state.assignments[emp.id][dateStr] = prev;
+        } else {
+          delete state.assignments[emp.id][dateStr];
+        }
+        delete state.holidayPrevAssignments[key];
+      }
     });
   }
 
@@ -2710,8 +3212,445 @@
       });
   }
 
+  function initLoginGate() {
+    const AUTH_KEY = "cst_escala_auth_user";
+    const USERS_KEY = "cst_escala_users_v1";
+    const overlay = document.getElementById("loginOverlay");
+    const form = document.getElementById("loginForm");
+    const errEl = document.getElementById("loginError");
+    const btnLogout = document.getElementById("btnLogout");
+    const btnSettings = document.getElementById("btnOpenSettings");
+    if (!overlay || !form) return;
+
+    const loadUsers = () => {
+      try {
+        const raw = localStorage.getItem(USERS_KEY);
+        if (raw) {
+          const arr = JSON.parse(raw);
+          if (Array.isArray(arr) && arr.length > 0) {
+            const adm = arr.find((u) => u.username === "admin" || u.username === "Gestor");
+            if (adm) {
+              if (adm.username === "Gestor") adm.username = "admin";
+              if (adm.password === "admin") adm.password = "abube12345";
+              localStorage.setItem(USERS_KEY, JSON.stringify(arr));
+            }
+            return arr;
+          }
+        }
+      } catch (e) {}
+      return [{ username: "admin", password: "abube12345", isAdmin: true, canEdit: true }];
+    };
+
+    const saveUsers = (arr) => {
+      localStorage.setItem(USERS_KEY, JSON.stringify(arr));
+    };
+
+    const getLoggedUserObj = () => {
+      const uname = sessionStorage.getItem(AUTH_KEY);
+      if (!uname) return null;
+      return loadUsers().find((u) => u.username === uname) || null;
+    };
+
+    const applyPermissions = (userObj) => {
+      const canEdit = Boolean(userObj && (userObj.isAdmin || userObj.canEdit));
+      const isAdmin = Boolean(userObj && userObj.isAdmin);
+      if (btnSettings) btnSettings.style.display = isAdmin ? "" : "none";
+      document.body.classList.toggle("read-only-mode", !canEdit);
+      ["btnAddEmployee", "btnNewSection", "btnOpenShiftManager", "btnClearMonth"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = canEdit ? "" : "none";
+      });
+      ["btnExportExcel", "btnPrint"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = isAdmin ? "" : "none";
+      });
+    };
+
+    const checkAuth = () => {
+      const userObj = getLoggedUserObj();
+      const lbl = document.getElementById("loggedUserLabel");
+      if (userObj) {
+        if (lbl) lbl.textContent = userObj.username;
+        applyPermissions(userObj);
+        overlay.classList.add("hidden");
+      } else {
+        overlay.classList.remove("hidden");
+        setTimeout(() => document.getElementById("loginUser").focus(), 50);
+      }
+    };
+
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const u = document.getElementById("loginUser").value.trim();
+      const p = document.getElementById("loginPass").value;
+      const found = loadUsers().find((usr) => usr.username === u && usr.password === p);
+      if (found) {
+        errEl.classList.add("hidden");
+        sessionStorage.setItem(AUTH_KEY, found.username);
+        const lbl = document.getElementById("loggedUserLabel");
+        if (lbl) lbl.textContent = found.username;
+        applyPermissions(found);
+        overlay.classList.add("hidden");
+        renderAll();
+      } else {
+        errEl.classList.remove("hidden");
+      }
+    });
+
+    if (btnLogout) {
+      btnLogout.addEventListener("click", () => {
+        sessionStorage.removeItem(AUTH_KEY);
+        document.getElementById("loginPass").value = "";
+        errEl.classList.add("hidden");
+        checkAuth();
+      });
+    }
+
+    // Modal de Configurações (Usuários)
+    const renderUsersTable = () => {
+      const tbody = document.getElementById("usersListTbody");
+      if (!tbody) return;
+      const users = loadUsers();
+      const currentLogged = getLoggedUserObj();
+      const isSuperAdmin = Boolean(currentLogged && currentLogged.username === "admin");
+      tbody.innerHTML = users
+        .map(
+          (usr, idx) => {
+            const isOtherAdmin = !isSuperAdmin && usr.isAdmin && currentLogged && usr.username !== currentLogged.username;
+            const passDisplay = isOtherAdmin ? "••••••" : escapeHtml(usr.password);
+            const canDeleteUser = usr.username !== "admin" && (isSuperAdmin || !usr.isAdmin);
+            const canEditUser = isSuperAdmin || !usr.isAdmin;
+            return `
+          <tr>
+            <td style="font-weight:800; color:#FFF;">${escapeHtml(usr.username)}${usr.isAdmin ? ' <span style="font-size:0.68rem; color:#F2541B;">(Gestor)</span>' : ""}</td>
+            <td style="font-family:monospace; color:#CBD5E1;">${passDisplay}</td>
+            <td>
+              <button type="button" class="btn btn-sm ${usr.canEdit ? "btn-primary" : "btn-outline"}" data-toggle-edit-user="${idx}" ${usr.isAdmin ? "disabled" : ""} title="Alternar permissão de editar a escala">
+                ${usr.canEdit ? icon("pencil", 13) : icon("eye", 13)} ${usr.canEdit ? "Pode Editar" : "Somente Leitura"}
+              </button>
+            </td>
+            <td>
+              <div style="display:inline-flex; gap:5px; align-items:center;">
+                ${canEditUser ? `<button type="button" class="btn btn-outline btn-sm" data-edit-user="${idx}" title="Alterar nome ou senha">${icon("pencil", 13)}</button>` : ""}
+                ${canDeleteUser ? `<button type="button" class="btn btn-danger-soft btn-sm" data-del-user="${idx}" title="Excluir usuário">${icon("trash-2", 13)}</button>` : (!canEditUser ? "--" : "")}
+              </div>
+            </td>
+          </tr>
+        `;
+          }
+        )
+        .join("");
+
+      tbody.querySelectorAll("[data-toggle-edit-user]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const i = Number(btn.getAttribute("data-toggle-edit-user"));
+          const arr = loadUsers();
+          if (arr[i] && !arr[i].isAdmin) {
+            arr[i].canEdit = !arr[i].canEdit;
+            saveUsers(arr);
+            renderUsersTable();
+          }
+        });
+      });
+
+      tbody.querySelectorAll("[data-edit-user]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const i = Number(btn.getAttribute("data-edit-user"));
+          const arr = loadUsers();
+          const u = arr[i];
+          if (!u) return;
+          document.getElementById("editUserIdx").value = String(i);
+          document.getElementById("newUserName").value = u.username;
+          document.getElementById("newUserPass").value = u.password;
+          document.getElementById("newUserIsAdmin").checked = Boolean(u.isAdmin);
+          document.querySelector("#newUserModal .modal-title").textContent = `Editar Usuário (${u.username})`;
+          document.getElementById("newUserModal").classList.remove("hidden");
+          setTimeout(() => document.getElementById("newUserName").focus(), 50);
+        });
+      });
+
+      tbody.querySelectorAll("[data-del-user]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const i = Number(btn.getAttribute("data-del-user"));
+          const arr = loadUsers();
+          if (arr[i] && arr[i].username !== "admin" && confirm(`Excluir usuário "${arr[i].username}"?`)) {
+            arr.splice(i, 1);
+            saveUsers(arr);
+            renderUsersTable();
+          }
+        });
+      });
+    };
+
+    if (btnSettings) {
+      btnSettings.addEventListener("click", () => {
+        renderUsersTable();
+        renderRequestsList();
+        document.getElementById("settingsModal").classList.remove("hidden");
+      });
+    }
+
+    // Alternar abas dentro de Configurações (Usuários / Solicitações)
+    const tabUsers = document.getElementById("tabSettingsUsers");
+    const tabReqs = document.getElementById("tabSettingsRequests");
+    const paneUsers = document.getElementById("settingsPaneUsers");
+    const paneReqs = document.getElementById("settingsPaneRequests");
+
+    tabUsers.addEventListener("click", () => {
+      tabUsers.className = "btn btn-primary";
+      tabReqs.className = "btn btn-dark";
+      paneUsers.style.display = "";
+      paneReqs.style.display = "none";
+    });
+    tabReqs.addEventListener("click", () => {
+      tabReqs.className = "btn btn-primary";
+      tabUsers.className = "btn btn-dark";
+      paneReqs.style.display = "";
+      paneUsers.style.display = "none";
+      renderRequestsList();
+    });
+
+    const REQ_KEY = "cst_escala_requests_v1";
+    const loadRequests = () => {
+      try {
+        const raw = localStorage.getItem(REQ_KEY);
+        return raw ? JSON.parse(raw) : [];
+      } catch (e) { return []; }
+    };
+    const saveRequests = (arr) => localStorage.setItem(REQ_KEY, JSON.stringify(arr));
+
+    const updatePendingBadge = () => {
+      const count = loadRequests().filter((r) => r.status === "PENDENTE").length;
+      const badge = document.getElementById("reqPendingBadge");
+      if (badge) {
+        badge.textContent = String(count);
+        badge.style.display = count > 0 ? "" : "none";
+      }
+    };
+
+    const renderRequestsList = () => {
+      updatePendingBadge();
+      const container = document.getElementById("requestsListContainer");
+      const list = loadRequests();
+      if (list.length === 0) {
+        container.innerHTML = `<div style="color:var(--text-secondary); font-size:0.85rem;">Nenhuma solicitação de folga enviada ainda.</div>`;
+        return;
+      }
+      container.innerHTML = list.map((r, idx) => {
+        const isPending = r.status === "PENDENTE";
+        const statusColor = r.status === "PENDENTE" ? "#FCD34D" : r.status.startsWith("APROVADA") ? "#86EFAC" : "#FCA5A5";
+        return `
+          <div style="background:#0F131B; border:1px solid var(--border-light); border-radius:8px; padding:12px 14px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+              <strong style="color:#FFF; font-size:0.9rem;">${escapeHtml(r.empName)} &mdash; Dia ${formatShortBR(r.date)}</strong>
+              <span style="font-size:0.74rem; font-weight:800; color:${statusColor};">${escapeHtml(r.status)}</span>
+            </div>
+            <div style="font-size:0.8rem; color:var(--text-secondary); margin-bottom:6px;">
+              <strong>Horário alternativo:</strong> ${escapeHtml(r.altShift || "Não informado")}
+              ${r.note ? `<br/><strong>Observação:</strong> ${escapeHtml(r.note)}` : ""}
+            </div>
+            ${isPending ? `
+              <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-top:8px;">
+                <select class="form-input" data-req-code="${idx}" style="width:auto; padding:5px 10px; font-size:0.8rem;">
+                  <option value="R">R (Repouso)</option>
+                  <option value="RF">RF (Repouso Feriado)</option>
+                  <option value="C">C (Compensação)</option>
+                  <option value="FBH">FBH (Banco de Horas)</option>
+                  ${((r.altShift || "").match(/^(H\d+)/)) ? `<option value="${RegExp.$1}">${escapeHtml(r.altShift)} (Alternativo)</option>` : ""}
+                </select>
+                <button type="button" class="btn btn-primary btn-sm" data-req-accept="${idx}">Aceitar e Aplicar na Escala</button>
+                <button type="button" class="btn btn-danger-soft btn-sm" data-req-reject="${idx}">Recusar</button>
+              </div>
+            ` : ""}
+          </div>
+        `;
+      }).join("");
+
+      container.querySelectorAll("[data-req-accept]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const i = Number(btn.getAttribute("data-req-accept"));
+          const arr = loadRequests();
+          const req = arr[i];
+          if (!req) return;
+          const sel = container.querySelector(`[data-req-code="${i}"]`);
+          const chosenCode = sel ? sel.value : "R";
+          pushUndoSnapshot();
+          setAssignmentRaw(req.empId, req.date, chosenCode);
+          req.status = `APROVADA (${chosenCode})`;
+          saveRequests(arr);
+          renderAll();
+          renderRequestsList();
+          showToast(`Solicitação de ${req.empName} aceita (${chosenCode} aplicado em ${formatShortBR(req.date)})!`);
+        });
+      });
+
+      container.querySelectorAll("[data-req-reject]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const i = Number(btn.getAttribute("data-req-reject"));
+          const arr = loadRequests();
+          if (arr[i]) {
+            arr[i].status = "RECUSADA";
+            saveRequests(arr);
+            renderRequestsList();
+            showToast("Solicitação recusada.");
+          }
+        });
+      });
+    };
+
+    document.getElementById("btnClearRequests").addEventListener("click", () => {
+      if (!confirm("Deseja limpar todo o histórico de solicitações?")) return;
+      saveRequests([]);
+      renderRequestsList();
+      showToast("Solicitações limpas.");
+    });
+
+    // Modal Solicitar Folga (Usuário Padrão)
+    const closeDayOffReq = () => document.getElementById("dayOffRequestModal").classList.add("hidden");
+    document.getElementById("btnCloseDayOffReqModal").addEventListener("click", closeDayOffReq);
+    document.getElementById("btnCancelDayOffReq").addEventListener("click", closeDayOffReq);
+    document.getElementById("btnRequestDayOff").addEventListener("click", () => {
+      const empSel = document.getElementById("reqEmpId");
+      empSel.innerHTML = state.employees.map((e) => `<option value="${e.id}">${escapeHtml(e.name)}</option>`).join("");
+      const shiftSel = document.getElementById("reqAltShift");
+      const hdShifts = state.shifts.filter((s) => ["H1", "H2", "H3", "H4"].includes(s.code));
+      shiftSel.innerHTML = hdShifts.map((s) => `<option value="${s.code} (${s.start} - ${s.end})">${s.code} (${s.start} - ${s.end})</option>`).join("") +
+        `<option value="Outro horário (ver observações)">Outro horário, especificar nas observações.</option>`;
+      document.getElementById("reqDate").value = "";
+      document.getElementById("reqNote").value = "";
+      document.getElementById("dayOffRequestModal").classList.remove("hidden");
+    });
+    document.getElementById("dayOffRequestForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const empId = document.getElementById("reqEmpId").value;
+      const emp = state.employees.find((x) => x.id === empId);
+      const date = document.getElementById("reqDate").value;
+      const altShift = document.getElementById("reqAltShift").value;
+      const note = document.getElementById("reqNote").value.trim();
+      if (!empId || !date) return;
+      const arr = loadRequests();
+      arr.unshift({
+        empId,
+        empName: emp ? emp.name : "",
+        date,
+        altShift,
+        note,
+        status: "PENDENTE"
+      });
+      saveRequests(arr);
+      updatePendingBadge();
+      closeDayOffReq();
+      showToast("Solicitação de folga enviada para o gestor!");
+    });
+    updatePendingBadge();
+    const closeSettings = () => document.getElementById("settingsModal").classList.add("hidden");
+    document.getElementById("btnCloseSettingsModal").addEventListener("click", closeSettings);
+
+    const closeNewUser = () => document.getElementById("newUserModal").classList.add("hidden");
+    document.getElementById("btnOpenNewUserModal").addEventListener("click", () => {
+      document.getElementById("editUserIdx").value = "-1";
+      document.querySelector("#newUserModal .modal-title").textContent = "Criar Novo Usuário";
+      document.getElementById("newUserName").value = "";
+      document.getElementById("newUserPass").value = "";
+      document.getElementById("newUserIsAdmin").checked = false;
+      document.getElementById("newUserModal").classList.remove("hidden");
+      setTimeout(() => document.getElementById("newUserName").focus(), 50);
+    });
+    document.getElementById("btnCloseNewUserModal").addEventListener("click", closeNewUser);
+    document.getElementById("btnCancelNewUser").addEventListener("click", closeNewUser);
+
+    document.getElementById("newUserForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const editIdx = Number(document.getElementById("editUserIdx").value);
+      const uname = document.getElementById("newUserName").value.trim();
+      const upass = document.getElementById("newUserPass").value;
+      const isAdmin = document.getElementById("newUserIsAdmin").checked;
+      if (!uname || !upass) return;
+      const arr = loadUsers();
+      const dupIdx = arr.findIndex((x) => x.username === uname);
+      if (dupIdx !== -1 && dupIdx !== editIdx) {
+        alert("Este usuário já existe!");
+        return;
+      }
+      if (editIdx >= 0 && arr[editIdx]) {
+        const canEdit = isAdmin ? true : Boolean(arr[editIdx].canEdit);
+        arr[editIdx] = Object.assign({}, arr[editIdx], { username: uname, password: upass, isAdmin, canEdit });
+        showToast(`Usuário "${uname}" atualizado!`);
+      } else {
+        arr.push({ username: uname, password: upass, isAdmin, canEdit: isAdmin });
+        showToast(`Usuário "${uname}" criado!`);
+      }
+      saveUsers(arr);
+      closeNewUser();
+      renderUsersTable();
+    });
+
+    checkAuth();
+  }
+
+  function applyDec2026ImageSchedule() {
+    if (state.dec2026ImageApplied) return;
+    const decGrid = {
+      emp_1: ["H2","H2","H2","H2","R","DO","H1","H1","H1","H1","R","H4","H4","H1","R","R","H1","H1","H1","H4","R","H1","H1","H1","H1","H4","R","H1","H1","H1","R","R","H1","H1"],
+      emp_2: ["H4","H4","H4","R","H4","H4","H4","RF","H4","H4","H4","H2","R","H1","H1","R","R","H1","H1","H3","H4","R","H4","H2","H2","H3","R","H4","H4","H4","R","R","H2","H3"],
+      emp_3: ["H4","R","H4","H4","H4","H4","H2","RF","H2","H4","R","H1","H1","H4","H4","H4","R","R","H4","H1","H4","H4","R","H3","H3","H4","R","H1","H1","H1","R","R","H1","H4"],
+      emp_4: ["R","H4","H2","H2","H1","H1","R","H2","H4","R","H4","H4","H4","H4","R","H1","H4","H4","R","R","H1","H1","H1","R","R","H1","H1","H4","H4","R","H1","H1","H4","R"],
+      emp_5: ["H1","R","H1","H1","H2","H2","R","H4","H5","H1","H1","H5","R","R","H1","H1","H4","H2","R","R","H2","H2","H2","R","R","H2","H3","H3","R","H4","H2","H2","H3","R"],
+      emp_6: ["H2","H2","R","H4","H5","R","H4","H4","H2","H2","H2","R","H2","R","H4","H4","H2","H2","H2","R","H1","H1","H1","R","R","H1","H4","R","H3","H3","H3","H3","H4","R"],
+      emp_7: ["H11","H11","H11","H11","H7","R","H11","RF","H11","H11","H11","H7","R","H7","R","H7","H7","H7","H11","R","H7","H7","H7","H8","RF","R","R","H7","H7","H7","H8","RF","R","R"],
+      emp_8: ["H8","H8","H8","H8","C","R","H8","RF","H8","H8","H8","C","R","H8","H8","H8","H8","H8","C","R","H8","H8","H8","H8","RF","R","R","H8","H8","H8","H8","RF","R","R"],
+      emp_9: ["H9","H9","H9","H9","C","R","H9","RF","H9","H9","H9","C","R","H9","H9","H9","H9","H9","C","R","H9","H9","H9","H8","RF","R","R","H9","H9","H9","H8","RF","R","R"],
+      emp_10: ["H10","H10","H10","H10","C","R","H10","RF","H10","H10","H10","C","R","H10","H10","H10","H10","H10","C","R","H10","H10","H10","H8","RF","R","R","H10","H10","H10","H8","RF","R","R"],
+      emp_11: ["H6","H6","H6","H6","H7","R","H6","RF","H6","H6","H6","FBH","R","H6","H6","H6","H6","H6","R","R","H6","H6","H6","H8","RF","R","R","H6","H6","H6","H8","RF","R","R"],
+      emp_12: ["H5","H5","H5","H5","H7","R","H6","RF","H6","H6","H6","H7","R","R","H5","H5","H5","H5","H11","R","H6","H6","H6","H8","RF","R","R","","","","","","",""],
+      emp_13: ["H6","H6","H6","H6","FBH","R","H5","RF","H5","H5","H5","H7","R","H7","H6","H6","H6","H6","R","R","H5","H5","H5","H8","RF","R","R","H6","H6","H6","H8","RF","R","R"],
+      emp_14: ["H5","H5","H5","H5","FBH","R","H5","RF","H6","H6","H6","FBH","R","R","H5","H5","H5","H5","H11","R","H6","H6","H6","H8","RF","R","R","H5","H5","H5","H8","RF","R","R"],
+      emp_15: ["H5","H5","H5","H5","FBH","R","H5","RF","FBH","H5","H5","H7","R","H5","H5","H5","H5","H5","R","R","H5","H5","H5","H8","RF","R","R","H5","H5","H5","H8","RF","R","R"],
+      emp_16: ["H11","H11","H11","H11","H7","R","H11","RF","H11","H11","H11","FBH","R","R","H7","H7","H7","H7","H11","R","H7","H7","H7","H8","RF","R","R","H7","H7","H7","H8","RF","R","R"],
+      emp_17: ["H11","H11","H11","H11","H7","R","H11","RF","H11","H11","H11","H7","R","H7","H7","H7","H7","H7","R","R","H7","H7","H7","H8","RF","R","R","H7","H7","H7","H8","RF","R","R"]
+    };
+    let d = "2026-12-01";
+    const decDates = [];
+    for (let i = 0; i < 34; i++) {
+      decDates.push(d);
+      d = addDaysISO(d, 1);
+    }
+    Object.keys(decGrid).forEach((empId) => {
+      if (!state.assignments[empId]) state.assignments[empId] = {};
+      decGrid[empId].forEach((code, idx) => {
+        const iso = decDates[idx];
+        if (code) {
+          state.assignments[empId][iso] = code;
+        } else {
+          delete state.assignments[empId][iso];
+        }
+      });
+    });
+    state.dec2026ImageApplied = true;
+    saveState();
+  }
+
+  function applyHerickDec2026() {
+    if (state.dec2026HerickFixed) return;
+    const herick = state.employees.find((e) => (e.name || "").toLowerCase().includes("herick"));
+    if (herick) {
+      const arr = ["H4","R","H4","H4","H4","H4","H2","RF","H2","H4","R","H1","H1","H4","H4","H4","R","R","H4","H1","H4","H4","R","H3","H3","H4","R","H1","H1","H1","R","R","H1","H4"];
+      if (!state.assignments[herick.id]) state.assignments[herick.id] = {};
+      let d = "2026-12-01";
+      arr.forEach((code) => {
+        state.assignments[herick.id][d] = code;
+        d = addDaysISO(d, 1);
+      });
+    }
+    state.dec2026HerickFixed = true;
+    saveState();
+  }
+
   // Inicialização
+  initLoginGate();
   bindEvents();
+  applyDec2026ImageSchedule();
+  applyHerickDec2026();
   applyHolidayRFForNonHelpDesk();
   renderAll();
   loadHolidaysForYear(2026);
