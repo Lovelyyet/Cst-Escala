@@ -3234,11 +3234,18 @@
               if (adm.password === "admin") adm.password = "abube12345";
               localStorage.setItem(USERS_KEY, JSON.stringify(arr));
             }
+            if (!arr.some((u) => u.username === "Suzianne.tormann")) {
+              arr.push({ username: "Suzianne.tormann", password: "1234", isAdmin: true, canEdit: true });
+              localStorage.setItem(USERS_KEY, JSON.stringify(arr));
+            }
             return arr;
           }
         }
       } catch (e) {}
-      return [{ username: "admin", password: "abube12345", isAdmin: true, canEdit: true }];
+      return [
+        { username: "admin", password: "abube12345", isAdmin: true, canEdit: true },
+        { username: "Suzianne.tormann", password: "1234", isAdmin: true, canEdit: true }
+      ];
     };
 
     const saveUsers = (arr) => {
